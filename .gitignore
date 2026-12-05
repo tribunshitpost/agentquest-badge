@@ -1,3 +1,6 @@
 output/
-kit.tar.gz
-kit/
+__pycache__/
+*.pyc
+tmp-verify/
+*.tar.gz
+muse-usage*.jsonl

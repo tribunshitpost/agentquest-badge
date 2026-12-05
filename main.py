@@ -1,44 +1,50 @@
 #!/usr/bin/env python3
-"""AgentQuest Badge entry (v2).
+"""AgentQuest Badge v3 — "The Streak Ledger" (make.fun entrypoint).
 
-The graded program does NOT render anything: it only copies the
-pre-rendered entry.png (committed next to this file) to
-$MAKEFUN_OUTPUT_DIR/entry.png, then verifies the copy is byte-identical.
+Grade-time behaviour: copy the pre-rendered entry.png (produced during
+development by draw_card.py, which is NOT run here) into the output
+directory make.fun provides, verify the copy is byte-identical, and exit 0.
 
-Pure Python standard library only: os, shutil, pathlib, sys.
-No PIL, no fonts, no network, no rendering at grade time.
+Standard library only. No image rendering happens at grade time, so the
+graded run is a plain file copy plus a sha256 check.
 """
 
+import hashlib
 import os
 import shutil
 import sys
-from pathlib import Path
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, "entry.png")
+NAME = "entry.png"
 
 
-def main() -> int:
-    src = Path(__file__).resolve().parent / "entry.png"
-    if not src.is_file():
-        print(f"error: entry.png not found next to main.py ({src})", file=sys.stderr)
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def main():
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    if not out_dir:
+        print("MAKEFUN_OUTPUT_DIR is not set", file=sys.stderr)
+        return 2
+    if not os.path.isfile(SRC):
+        print(f"missing {SRC}", file=sys.stderr)
+        return 2
+
+    os.makedirs(out_dir, exist_ok=True)
+    dst = os.path.join(out_dir, NAME)
+    expected = sha256_of(SRC)
+    shutil.copyfile(SRC, dst)
+    actual = sha256_of(dst)
+    if actual != expected:
+        print(f"copy mismatch: {actual} != {expected}", file=sys.stderr)
         return 1
-
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    dst = out_dir / "entry.png"
-
-    shutil.copyfile(src, dst)
-
-    src_size = src.stat().st_size
-    dst_size = dst.stat().st_size
-    if src_size != dst_size:
-        print(
-            f"error: size mismatch after copy: source {src_size} bytes, "
-            f"target {dst_size} bytes",
-            file=sys.stderr,
-        )
-        return 1
-
-    os.chmod(dst, 0o644)
-    print(f"wrote {dst} ({dst_size} bytes)")
+    print(f"wrote {dst} ({os.path.getsize(dst)} bytes, sha256 {actual})")
     return 0
 
 
